@@ -1,0 +1,12 @@
+{
+  "name": "mirrorine-shopify-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Mirrorine Try-On Shopify app: app config and theme app extension. Deployed with Shopify CLI, see README.md.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "configure": "node scripts/configure.mjs",
+    "deploy": "shopify app deploy",
+    "info": "shopify app info"
+  }
+}

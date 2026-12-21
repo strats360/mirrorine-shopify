@@ -1,0 +1,38 @@
+{%- comment -%}
+  App embed "Mirrorine floating button": turn it on in Theme settings, App embeds.
+  It only acts on product pages. If the "Try it on" block is also on the page, the button goes into
+  the block and this embed adds nothing (the loader runs once per page).
+  For a pill-shaped launcher, choose the Floating style in the Mirrorine dashboard, under Widget.
+{%- endcomment -%}
+{%- if template.name == 'product' and product -%}
+  <div class="mirrorine-floating" data-mirrorine-button></div>
+  <style>
+    .mirrorine-floating { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; }
+    .mirrorine-floating:empty { display: none; }
+  </style>
+  {%- render 'mirrorine-loader', product: product, after_add: block.settings.after_add -%}
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Mirrorine floating button",
+  "target": "body",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Shows Try it on in the bottom corner of product pages. Button style, text and colour are set in your Mirrorine dashboard, under Widget."
+    },
+    {
+      "type": "select",
+      "id": "after_add",
+      "label": "After a shopper adds to cart from try-on",
+      "options": [
+        { "value": "auto", "label": "Update the cart on the page" },
+        { "value": "cart", "label": "Go to the cart page" }
+      ],
+      "default": "auto",
+      "info": "If your theme's cart does not update, choose Go to the cart page."
+    }
+  ]
+}
+{% endschema %}

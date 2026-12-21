@@ -1,0 +1,4 @@
+# Theme app extension: the "Try it on" app block and the "Mirrorine floating button" app embed.
+# The handle (folder name) is mirrorine-tryon. Block handles are the file names in blocks/: try-on and floating.
+name = "Mirrorine Try-On"
+type = "theme"

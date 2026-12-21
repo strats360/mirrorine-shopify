@@ -1,0 +1,50 @@
+{%- comment -%}
+  Renders the Mirrorine widget loader for the current product, the product data the bridge needs,
+  and the bridge script. Used by blocks/try-on.liquid and blocks/floating.liquid.
+  Params: product (required), after_add ('auto' or 'cart', optional).
+
+  mirrorine_host is the single place that names the Mirrorine host (no https://, no slash).
+  Set it with: node scripts/configure.mjs --host <host>   (see README.md)
+{%- endcomment -%}
+{%- liquid
+  assign mirrorine_host = 'APP_HOST'
+
+  assign variant = product.selected_or_first_available_variant
+  assign color_index = -1
+  assign size_index = -1
+  assign color_value = ''
+  assign size_value = ''
+  for option in product.options_with_values
+    assign option_name = option.name | downcase | strip
+    if option_name == 'color' or option_name == 'colour'
+      assign color_index = forloop.index0
+      assign color_value = variant.options[forloop.index0]
+    elsif option_name == 'size'
+      assign size_index = forloop.index0
+      assign size_value = variant.options[forloop.index0]
+    endif
+  endfor
+-%}
+<script type="application/json" data-mirrorine-product>
+  {
+    "id": {{ product.id | json }},
+    "colorIndex": {{ color_index }},
+    "sizeIndex": {{ size_index }},
+    "variant": {{ variant.id | json }},
+    "afterAdd": {{ after_add | default: 'auto' | json }},
+    "variants": [
+      {%- for v in product.variants -%}
+        {"id":{{ v.id | json }},"options":{{ v.options | json }},"available":{{ v.available | json }}}{% unless forloop.last %},{% endunless %}
+      {%- endfor -%}
+    ]
+  }
+</script>
+<script src="{{ 'mirrorine-bridge.js' | asset_url }}" defer></script>
+<script
+  async
+  src="https://{{ mirrorine_host }}/widget/v1.js"
+  data-shop="{{ shop.permanent_domain }}"
+  data-product="{{ product.id }}"
+  {% if color_value != blank %}data-color="{{ color_value | escape }}"{% endif %}
+  {% if size_value != blank %}data-size="{{ size_value | escape }}"{% endif %}
+></script>

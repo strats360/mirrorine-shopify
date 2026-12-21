@@ -1,0 +1,48 @@
+# Shopify app configuration for Mirrorine Try-On (Shopify CLI format).
+# Deployed by the owner with `shopify app deploy` from this folder (see README.md), not by CI.
+#
+# Placeholders, set them once with:
+#   node scripts/configure.mjs --host <your Mirrorine host> --client-id <Client ID from the Partner Dashboard>
+#   (or APP_HOST=... SHOPIFY_API_KEY=... node scripts/configure.mjs)
+#   APP_HOST           the public host of the Mirrorine Worker, for example app.mirrorine.com (no https://, no slash)
+#   SHOPIFY_CLIENT_ID  the app's Client ID (the same value as the SHOPIFY_API_KEY secret)
+
+client_id = "SHOPIFY_CLIENT_ID"
+name = "Mirrorine Try-On"
+handle = "mirrorine-try-on"
+# The App URL: Shopify sends merchants here on install and when they open the app. Our server starts OAuth from it.
+application_url = "https://APP_HOST/api/shopify/install"
+# Not embedded: the app opens the Mirrorine dashboard in its own tab. Embedded admin (App Bridge) is not built yet.
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
+include_config_on_deploy = true
+
+[access_scopes]
+scopes = "read_products"
+# Our server runs the classic OAuth authorization code flow (install -> authorize -> callback).
+# Shopify-managed installation needs an embedded app with token exchange, which we do not have.
+use_legacy_install_flow = true
+
+[auth]
+redirect_urls = [ "https://APP_HOST/api/shopify/callback" ]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  topics = [ "products/create", "products/update", "products/delete" ]
+  uri = "https://APP_HOST/v1/shopify/webhooks"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/uninstalled" ]
+  uri = "https://APP_HOST/v1/shopify/webhooks"
+
+  # Mandatory privacy (compliance) webhooks, required for the App Store.
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "https://APP_HOST/v1/shopify/webhooks"
+
+[pos]
+embedded = false

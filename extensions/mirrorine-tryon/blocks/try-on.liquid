@@ -1,0 +1,96 @@
+{%- comment -%}
+  App block "Try it on": place it beside Add to cart on the product template.
+  The button's look, text and style come from the Mirrorine dashboard (Widget). This block only sets
+  where it sits. Nothing shows when try-on is off for the product or the store has no credits.
+{%- endcomment -%}
+{%- if product -%}
+  <div
+    class="mirrorine-block mirrorine-block--{{ block.id }} mirrorine-block--{{ block.settings.alignment }}"
+    {{ block.shopify_attributes }}
+  >
+    <div data-mirrorine-button></div>
+    {%- if request.design_mode -%}
+      <p class="mirrorine-block__note">{{ 'mirrorine.editor.block_note' | t }}</p>
+    {%- endif -%}
+  </div>
+  <style>
+    .mirrorine-block--{{ block.id }} {
+      display: flex;
+      flex-direction: column;
+      margin: {{ block.settings.margin_top }}px 0 {{ block.settings.margin_bottom }}px;
+    }
+    .mirrorine-block--{{ block.id }}.mirrorine-block--left { align-items: flex-start; }
+    .mirrorine-block--{{ block.id }}.mirrorine-block--center { align-items: center; }
+    .mirrorine-block--{{ block.id }}.mirrorine-block--right { align-items: flex-end; }
+    .mirrorine-block--{{ block.id }}.mirrorine-block--stretch { align-items: stretch; }
+    .mirrorine-block--{{ block.id }}.mirrorine-block--stretch [data-mirrorine-button],
+    .mirrorine-block--{{ block.id }}.mirrorine-block--stretch [data-mirrorine-entry] { display: flex; }
+    .mirrorine-block--{{ block.id }}.mirrorine-block--stretch [data-mirrorine-entry] { flex: 1; }
+    .mirrorine-block--{{ block.id }}.mirrorine-block--stretch [data-mirrorine-entry]::part(button) { flex: 1; }
+    .mirrorine-block--{{ block.id }} [data-mirrorine-button]:empty { display: none; }
+    .mirrorine-block__note { margin: 0; font-size: 13px; opacity: .7; }
+    .mirrorine-block--{{ block.id }}:has([data-mirrorine-entry]) .mirrorine-block__note { display: none; }
+  </style>
+  {%- render 'mirrorine-loader', product: product, after_add: block.settings.after_add -%}
+{%- elsif request.design_mode -%}
+  <p {{ block.shopify_attributes }}>{{ 'mirrorine.editor.product_only' | t }}</p>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Try it on",
+  "target": "section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Button style, text and colour are set in your Mirrorine dashboard, under Widget."
+    },
+    {
+      "type": "select",
+      "id": "alignment",
+      "label": "Alignment",
+      "options": [
+        { "value": "stretch", "label": "Full width" },
+        { "value": "left", "label": "Left" },
+        { "value": "center", "label": "Center" },
+        { "value": "right", "label": "Right" }
+      ],
+      "default": "stretch"
+    },
+    {
+      "type": "range",
+      "id": "margin_top",
+      "label": "Space above",
+      "min": 0,
+      "max": 40,
+      "step": 2,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "range",
+      "id": "margin_bottom",
+      "label": "Space below",
+      "min": 0,
+      "max": 40,
+      "step": 2,
+      "unit": "px",
+      "default": 8
+    },
+    {
+      "type": "select",
+      "id": "after_add",
+      "label": "After a shopper adds to cart from try-on",
+      "options": [
+        { "value": "auto", "label": "Update the cart on the page" },
+        { "value": "cart", "label": "Go to the cart page" }
+      ],
+      "default": "auto",
+      "info": "If your theme's cart does not update, choose Go to the cart page."
+    }
+  ]
+}
+{% endschema %}
