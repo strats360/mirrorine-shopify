@@ -7,16 +7,15 @@
 #   APP_HOST           the public host of the Mirrorine Worker, for example app.mirrorine.com (no https://, no slash)
 #   SHOPIFY_CLIENT_ID  the app's Client ID (the same value as the SHOPIFY_API_KEY secret)
 
-client_id = "SHOPIFY_CLIENT_ID"
+client_id = "b0d97e4ac63d56414042463c7b13dd2e"
 name = "Mirrorine Try-On"
 handle = "mirrorine-try-on"
 # The App URL: Shopify opens this page inside the admin, right after install and whenever the merchant opens the app.
-application_url = "https://APP_HOST/shopify"
+application_url = "https://app.mirrorine.com/shopify"
 embedded = true
 
 [build]
 automatically_update_urls_on_dev = false
-include_config_on_deploy = true
 
 [access_scopes]
 # Shopify manages the install: it shows the permissions, then opens the App URL. Our server exchanges the session token
@@ -25,33 +24,33 @@ scopes = "read_products"
 
 # Only for a merchant who connects a store to an existing Mirrorine login from the Mirrorine website.
 [auth]
-redirect_urls = [ "https://APP_HOST/api/shopify/callback" ]
+redirect_urls = [ "https://app.mirrorine.com/api/shopify/callback" ]
 
 [webhooks]
 api_version = "2026-10"
 
   [[webhooks.subscriptions]]
   topics = [ "products/create", "products/update", "products/delete" ]
-  uri = "https://APP_HOST/v1/shopify/webhooks"
+  uri = "https://app.mirrorine.com/v1/shopify/webhooks"
 
   [[webhooks.subscriptions]]
   topics = [ "app/uninstalled" ]
-  uri = "https://APP_HOST/v1/shopify/webhooks"
+  uri = "https://app.mirrorine.com/v1/shopify/webhooks"
 
   # A merchant chose, changed or cancelled a plan. Only a signal: the server then asks the Partner API.
   [[webhooks.subscriptions]]
   topics = [ "app_subscriptions/update" ]
-  uri = "https://APP_HOST/v1/shopify/webhooks"
+  uri = "https://app.mirrorine.com/v1/shopify/webhooks"
 
   # Mandatory privacy (compliance) webhooks, required for the App Store.
   [[webhooks.subscriptions]]
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
-  uri = "https://APP_HOST/v1/shopify/webhooks"
+  uri = "https://app.mirrorine.com/v1/shopify/webhooks"
 
 # The servers our button and try-on window use on the merchant's online store (required since 8 December 2026).
 # Cloudflare Turnstile is the "are you human" check of the try-on window. A new outside server must be added here first.
 [network_access]
-allowed_sources = [ "https://APP_HOST", "https://challenges.cloudflare.com" ]
+allowed_sources = [ "https://app.mirrorine.com", "https://challenges.cloudflare.com" ]
 
 [pos]
 embedded = false
