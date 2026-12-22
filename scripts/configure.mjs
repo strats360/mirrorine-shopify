@@ -2,7 +2,7 @@
 //   node scripts/configure.mjs --host app.mirrorine.com --client-id 0123abcd...
 //   APP_HOST=app.mirrorine.com SHOPIFY_API_KEY=0123abcd... node scripts/configure.mjs
 // APP_HOST is the public host of the Mirrorine Worker (no https://, no path). The client id is the app's
-// Client ID from the Partner Dashboard (the same value as the SHOPIFY_API_KEY secret).
+// Client ID from the Dev Dashboard (the same value as the SHOPIFY_API_KEY secret).
 // Safe to run again with new values: it rewrites the current values, not only the placeholders.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -30,7 +30,11 @@ function edit(rel, fn) {
 }
 
 edit('shopify.app.toml', (s) => {
-  if (host) s = s.replace(/https:\/\/[^/"\s]+\/(api\/shopify|v1\/shopify)/g, `https://${host}/$1`);
+  if (host) {
+    // The App URL, the return URL and the webhook addresses, then our own entry (the first) in the network list.
+    s = s.replace(/https:\/\/[^/"\s]+\/((?:api\/|v1\/)?shopify)(?=[/"])/g, `https://${host}/$1`);
+    s = s.replace(/^(allowed_sources = \[ ")https:\/\/[^"]+"/m, `$1https://${host}"`);
+  }
   if (clientId) s = s.replace(/^client_id = ".*"$/m, `client_id = "${clientId}"`);
   return s;
 });

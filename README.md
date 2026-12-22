@@ -10,24 +10,26 @@ What is in the repository:
   - the "Mirrorine floating button" app embed, a button in the bottom corner of product pages.
 - `scripts/configure.mjs`: fills in your host and Client ID.
 
-The server side (install, login, product sync, webhooks) runs in the Mirrorine Worker on Cloudflare. It lives in the main Mirrorine repository (private), described there in `docs/saas/ARCHITECTURE.md`, section 11.
+The server side (the page inside Shopify admin, sign-in, product sync, webhooks) runs in the Mirrorine Worker on Cloudflare. It lives in the main Mirrorine repository (private), described there in `docs/saas/ARCHITECTURE.md`, section 11.
+
+How it works for a merchant: they install the app from Shopify, approve one permission (read products), and Mirrorine opens inside their Shopify admin with the store already connected. They never type a store address and never need a Mirrorine password.
 
 ## What you need first
 
 - The Mirrorine Worker deployed and working (the "Deploy SaaS" GitHub workflow is green).
 - Its public address, called APP_HOST below: `app.mirrorine.com`. Write it without `https://` and without a slash at the end.
-- `PUBLIC_URL` in `saas/wrangler.jsonc` of the main Mirrorine repository is `https://app.mirrorine.com` (the same host). Shopify only accepts the exact return address the app registered.
+- `PUBLIC_URL` in `saas/wrangler.jsonc` of the main Mirrorine repository is `https://app.mirrorine.com` (the same host). Shopify only accepts the exact addresses the app registered.
+- The main repository's database migrations have run, including `011_shopify_tokens.sql` (the same workflow does this).
 - Node.js 20 or newer on your computer.
 
 ## 1. Create the app on Shopify
 
 1. Go to https://partners.shopify.com and create a free Partner account (choose the option for building apps).
-2. In the Partner Dashboard, open Apps, then Create app, then Create app manually. Name it `Mirrorine Try-On`.
-   Shopify may send you to the Dev Dashboard (dev.shopify.com) to create it. That is the same app; follow the screens there.
-3. Open the app's Settings (or "Client credentials"). Copy:
+2. Create the app in the Dev Dashboard (https://dev.shopify.com/dashboard/). The Partner Dashboard, under Apps, sends you there too. Name it `Mirrorine Try-On`. Leave its address settings as they are, step 4 fills them in.
+3. Open the app's Settings and copy:
    - Client ID
    - Client secret
-4. Under Distribution, choose Public distribution (Shopify App Store). This cannot be changed later.
+4. When Shopify asks how the app is distributed, choose Public distribution (Shopify App Store). This cannot be changed later.
 
 ## 2. Give the keys to Mirrorine
 
@@ -56,7 +58,7 @@ For example `node scripts/configure.mjs --host app.mirrorine.com --client-id 1a2
 
 This changes two files:
 
-- `shopify.app.toml`: `client_id`, the App URL, the return (redirect) URL and the webhook addresses.
+- `shopify.app.toml`: `client_id`, the App URL (`https://APP_HOST/shopify`), the return URL, the webhook addresses and our entry in `[network_access]`.
 - `extensions/mirrorine-tryon/snippets/mirrorine-loader.liquid`: the line `assign mirrorine_host = '...'`. This is the only place the storefront code names your host.
 
 You can run it again if the host changes. Commit the two changed files so the next person has them.
@@ -70,22 +72,23 @@ shopify app deploy
 
 - The first time, it opens a browser to log in to your Partner account.
 - If it asks which app to use, pick "Mirrorine Try-On".
-- It uploads the app settings and the theme app extension and creates a new app version. Say yes when it asks to release it.
+- It uploads the app settings and the theme app extension and creates a new app version. Say yes when it asks to release it. Settings such as "embedded" and the App URL only change for merchants once a version is released.
 
 No GitHub workflow does this step. Run it again whenever someone changes a file in this repository.
 
 ## 5. Install on a development store
 
 1. In the Partner Dashboard, open Stores, then Add store, then Create development store. Pick "Create a store to test and build". Add a few clothing products with photos and a Color and a Size option.
-2. Install the app on it. Either:
-   - in the Partner Dashboard, open the app, then Test your app (or "Select store"), and pick the development store; or
-   - open `https://APP_HOST/api/shopify/install?shop=YOUR-STORE.myshopify.com` in the browser.
+2. In the Dev Dashboard, open the app, choose Install app, and pick the development store.
 3. Shopify shows the permission screen (read products). Approve it.
-4. You land in Mirrorine setup with the store connected. Product sync starts by itself.
+4. Mirrorine opens inside Shopify admin. The first time, it creates a Mirrorine account from the store's name and email, connects the store and starts the product sync.
+5. If the store's email already has a Mirrorine login, Mirrorine asks what to do instead of guessing: log in and connect the store to that account (in a new tab), or start a new account with another email.
+
+Opening the app again later goes straight to the dashboard. If the app is uninstalled and installed again, the same store and its settings come back.
 
 ## 6. Add the button in the theme
 
-1. In Mirrorine setup (step 5, Go live), press "Open theme editor". Or in Shopify admin: Online Store, Themes, Customize, then pick a product page at the top.
+1. In Mirrorine, open Widget and press "Open theme editor". Or in Shopify admin: Online Store, Themes, Customize, then pick a product page at the top.
 2. In the left panel, in the Product information section, press Add block, then under Apps pick "Try it on". Drag it under the Buy buttons.
 3. Its settings: Alignment, Space above, Space below, and what happens after "Add to cart" in the try-on. Button style, text and colour are set in the Mirrorine dashboard under Widget, not here.
 4. Save.
@@ -103,26 +106,57 @@ On the development store (Online Store, Themes, View, or the store address with 
 - In Shopify admin, change a product's title or photo: within a minute the Mirrorine dashboard shows the change (webhook).
 - Delete a product in Shopify: it disappears from Mirrorine.
 - Uninstall the app (Settings, Apps and sales channels): the button disappears from the store and the store shows as disconnected in Mirrorine.
+- Install the app again: Mirrorine opens with the same store and settings, and the sync runs.
+- Open the app in a Chrome incognito window (log in to Shopify there): it must work the same. Shopify checks this.
+- Leave the app open for ten minutes, then click around: it must keep working without a reload.
 - Test with Dawn (Shopify's default theme) and at least one other free theme, for example Horizon. The cart update after "Add to cart" depends on the theme; see "How the cart is updated" below.
 
-## 8. App Store review
+## 8. Turn on the IP allowlist (required)
 
-When the tests pass, open the app in the Partner Dashboard, then Distribution, Create listing, and Submit for review. Shopify will ask for or check:
+Shopify requires every public app to say which networks may use its access tokens. From Shopify's [IP allowlist page](https://shopify.dev/docs/apps/build/dev-dashboard/ip-allowlist): since 20 November 2026 an app without one is delisted and cannot be installed, and on 15 January 2027 Shopify removes it from every store. It is a setting in the Dev Dashboard, not in `shopify.app.toml`, so nobody can do this step for you.
 
+The Mirrorine Worker has no fixed addresses, so you allow Cloudflare's network by its number (ASN). That number is `13335`: Cloudflare's own docs list [Workers requests as traffic from "CLOUDFLARENET ASN 13335"](https://developers.cloudflare.com/analytics/faq/other-faqs/).
+
+Do this after step 7, when the app has made real requests, so Shopify has traffic to test against:
+
+1. Check the number against your own traffic. In the Dev Dashboard, open the app, then Logs. Take a few client IP addresses of requests our server made, and look each one up on an IP lookup site that shows the ASN. They should all say AS13335 (Cloudflare). If another Cloudflare ASN appears, add it in step 3 too.
+2. In the app, open Settings, then press Manage next to "IP allowlist".
+3. In "Networks (ASN)", enter `13335`. Leave "IP addresses or CIDR ranges" empty.
+4. "Limit ASNs to countries": Shopify recommends it, but leave it empty at first. The check uses the country that MaxMind's GeoLite data gives for the address. Our Worker is set to run near Singapore, but background jobs can run elsewhere and Cloudflare addresses are often listed under another country. Later, when the logs show a small and steady list of countries, choose those.
+5. Under "Test against recent traffic", press Run test. None of our own requests may be listed as blocked. If one is, find its ASN as in step 1, add it and test again.
+6. Turn on "Enforce IP allowlist" and press Save.
+7. Check that Mirrorine still works: open the app in the development store and press "Sync now" under Products. It must finish.
+8. Shopify also asks you to confirm that a request from outside fails: an engineer sends one GraphQL Admin API request with one of the app's tokens from their own computer and must get status 403. Use a token of the development store only.
+
+If syncs start to fail for every store at once later, look here first: turn "Enforce IP allowlist" off, run the test again, add what is missing, turn it back on.
+
+What this does and does not protect: Cloudflare's network is shared with its other customers. A stolen token is useless from most places, but not from another Cloudflare customer's Worker. Mirrorine's tokens also expire after about an hour. A fixed address of our own (a paid Cloudflare product) would be stricter.
+
+## 9. App Store review
+
+When the tests pass, create the listing and submit it for review from the app's Distribution page. Read Shopify's [App Store requirements](https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements) once before you do; they change. You need:
+
+- Billing through Shopify. This is not built yet (see below), and the App Store does not accept an app that charges in another way. Do not submit before it is.
+- The IP allowlist from step 8.
+- Network access: `[network_access]` in `shopify.app.toml`. Already filled in.
 - Privacy policy URL: a public page that says what Mirrorine stores (shopper photos, kept for the retention the store picks, deleted on request) and how to ask for deletion.
-- The mandatory privacy webhooks (`customers/data_request`, `customers/redact`, `shop/redact`). They are already in `shopify.app.toml` and handled by the Worker. Reviewers send test calls; they must answer 200, and 401 when the signature is wrong.
-- App listing: name, icon (1200 x 1200 px), short description, screenshots, a demo video or screencast of install and use, support email, pricing.
-- Test instructions for the reviewer: a development store with the app installed, a product with try-on on, and a login for Mirrorine if they need one.
-- Not embedded: Mirrorine opens in its own tab, not inside Shopify admin. Say this in the listing and the review notes. Shopify prefers embedded apps and may ask about it.
-- Billing: Shopify requires apps on the App Store to charge through Shopify's billing. That is not built yet (see below); expect the review to block on it if the listing shows paid plans.
+- The mandatory privacy webhooks (`customers/data_request`, `customers/redact`, `shop/redact`). They are already in `shopify.app.toml` and handled by the Worker. Shopify sends test calls; they must answer 200, and 401 when the signature is wrong.
+- App listing: name, icon, short description, screenshots, support email, pricing. No prices, statistics or reviews in the images, and no Shopify logo in the icon or screenshots.
+- Say in the listing that the Online Store sales channel is required.
+- A screencast that shows installing the app, turning on the button in the theme editor, and a try-on.
+- Test instructions for the reviewer: a development store with a product with try-on on. No Mirrorine login is needed, the app opens inside Shopify admin.
+- An emergency developer contact in the Partner account settings.
 - Scopes: only `read_products`. Say it is used to show the button on products and to know their photos, colours and sizes.
+
+After the app is published, set `SHOPIFY_LISTING_URL` on the Mirrorine Worker to its App Store page (`https://apps.shopify.com/...`). The Mirrorine website then sends Shopify merchants to that page instead of asking for their store address, which Shopify does not allow.
 
 ## What is not built yet
 
-- Embedded admin (App Bridge): Mirrorine does not open inside Shopify admin.
-- Shopify billing: plans are not charged through Shopify. Planned for M5.
+- Billing through Shopify. Inside Shopify, the Billing page shows the plan and the credits left, and says they cannot be bought there yet. New stores get the free credits.
+- Shopify's own app menu: the menu is Mirrorine's own, inside the page.
+- More than one store in one view inside Shopify: each store's admin shows that store only.
 - "Add to cart" for another item chosen inside the try-on ("Try other items"): the product page only knows its own product's variants, so nothing is added. The shopper adds it from that product's page.
-- Translations: the theme editor texts are in English only.
+- Translations: the theme editor texts and the dashboard are in English only.
 
 ## How the cart is updated
 
@@ -135,12 +169,9 @@ After "Add to cart" in the try-on, the block adds the matching variant with Shop
 
 If the variant is sold out or the request fails, nothing happens on the page and the shopper can still use the theme's own Add to cart.
 
-## Settings names we are not sure about
+## Notes on the settings
 
-These keys in `shopify.app.toml` follow the Shopify CLI format as we know it. If `shopify app deploy` rejects one, check Shopify's current "App configuration" docs and fix the name:
-
-- `[access_scopes] use_legacy_install_flow = true`: makes Shopify send the merchant to our App URL so our server runs the classic OAuth flow. Without it, Shopify manages the install itself, which for a non-embedded app may skip our install step.
-- `[[webhooks.subscriptions]] compliance_topics = [...]`: the privacy webhooks. Older apps set these in the Partner Dashboard under App setup instead; if the key is rejected, enter the same address there.
-- `[build] include_config_on_deploy = true` and `[pos] embedded = false`: standard in current templates.
+- The keys in `shopify.app.toml` follow Shopify's "App configuration" docs as of December 2026. If `shopify app deploy` rejects one, check that page and fix the name.
 - The webhooks are declared in the toml (app level), so Shopify sends them for every shop. The Worker must not also register the same topics per shop with the API, or every event arrives twice.
+- The return URL (`/api/shopify/callback`) is only used when a merchant connects a store to an existing Mirrorine login from the Mirrorine website. Installs from Shopify do not use it.
 - The theme editor link uses `addAppBlockId=<Client ID>/try-on`: `try-on` is the block's file name (`blocks/try-on.liquid`), not the extension name. The app embed link is `?context=apps&activateAppId=<Client ID>/floating`.
