@@ -10,7 +10,7 @@ What is in the repository:
   - the "Mirrorine floating button" app embed, a button in the bottom corner of product pages.
 - `scripts/configure.mjs`: fills in your host and Client ID.
 
-The server side (the page inside Shopify admin, sign-in, product sync, webhooks) runs in the Mirrorine Worker on Cloudflare. It lives in the main Mirrorine repository (private), described there in `docs/saas/ARCHITECTURE.md`, section 11.
+The server side (the page inside Shopify admin, sign-in, product sync, webhooks, billing) runs in the Mirrorine Worker on Cloudflare. It lives in the main Mirrorine repository (private), described there in `docs/saas/ARCHITECTURE.md`, section 11 (billing: section 12.6).
 
 How it works for a merchant: they install the app from Shopify, approve one permission (read products), and Mirrorine opens inside their Shopify admin with the store already connected. They never type a store address and never need a Mirrorine password.
 
@@ -19,7 +19,7 @@ How it works for a merchant: they install the app from Shopify, approve one perm
 - The Mirrorine Worker deployed and working (the "Deploy SaaS" GitHub workflow is green).
 - Its public address, called APP_HOST below: `app.mirrorine.com`. Write it without `https://` and without a slash at the end.
 - `PUBLIC_URL` in `saas/wrangler.jsonc` of the main Mirrorine repository is `https://app.mirrorine.com` (the same host). Shopify only accepts the exact addresses the app registered.
-- The main repository's database migrations have run, including `011_shopify_tokens.sql` (the same workflow does this).
+- The main repository's database migrations have run, including `011_shopify_tokens.sql` and `012_shopify_billing.sql` (the same workflow does this).
 - Node.js 20 or newer on your computer.
 
 ## 1. Create the app on Shopify
@@ -104,6 +104,7 @@ On the development store (Online Store, Themes, View, or the store address with 
 - Make a try-on, then press "Add to cart" in it: the cart count goes up with the right colour and size. Check the cart page.
 - With "Go to the cart page" chosen in the block settings: Add to cart opens the cart page.
 - In Shopify admin, change a product's title or photo: within a minute the Mirrorine dashboard shows the change (webhook).
+- In the try-on window, the Mirrorine mark at the bottom is a small icon without text (Shopify allows at most 24 by 24 pixels).
 - Delete a product in Shopify: it disappears from Mirrorine.
 - Uninstall the app (Settings, Apps and sales channels): the button disappears from the store and the store shows as disconnected in Mirrorine.
 - Install the app again: Mirrorine opens with the same store and settings, and the sync runs.
@@ -132,18 +133,115 @@ If syncs start to fail for every store at once later, look here first: turn "Enf
 
 What this does and does not protect: Cloudflare's network is shared with its other customers. A stolen token is useless from most places, but not from another Cloudflare customer's Worker. Mirrorine's tokens also expire after about an hour. A fixed address of our own (a paid Cloudflare product) would be stricter.
 
-## 9. App Store review
+## 9. Set up the plans and billing
+
+Merchants who install from Shopify pay through Shopify, on their Shopify bill. You enter the plans in the app's listing in the Partner Dashboard (not in the Dev Dashboard). Mirrorine reads there which plan a store has. The handles below are what connects the two, so type them exactly.
+
+Finish this section, and the secrets at the end of it, before you test billing or send the app for review.
+
+### Choose the pricing method
+
+1. Open https://partners.shopify.com, App distribution, your app, Distribution.
+2. Beside "Shopify App Store listing", press Manage listing. Under Published languages, press Edit for English.
+3. Under Pricing content, press Manage, then Settings.
+4. Pricing method: Shopify App Pricing. Press Switch.
+5. Default billing frequency: Monthly.
+
+### Add the four public plans
+
+Go back to the pricing page. Under Public plans, press Add, once per plan:
+
+| Plan name | Plan handle | Monthly charge | Included units | Price per extra credit |
+| --- | --- | --- | --- | --- |
+| Pay as you go | `payg` | $0 | 0 | $0.225 |
+| Pro | `pro` | $49 | 250 | $0.196 |
+| Growth | `growth` | $169 | 1,000 | $0.169 |
+| Business | `business` | $450 | 3,000 | $0.15 |
+
+These are the same prices as on the Mirrorine website (platform admin, Plans). If you change a price or the included credits in one place, change it in the other too.
+
+The same for every plan:
+
+- Billing: monthly only. Usage charges can't be combined with a yearly price.
+- Free trial duration: leave it empty. Every new store already gets 50 free credits from Mirrorine before it chooses a plan. A Shopify trial would come on top, and usage during it is never billed.
+- Welcome link: `/welcome`
+- One usage meter:
+  - Name: `Try-on credits`
+  - Event handle: `tryon_credits`
+  - Included units and price: from the table. In the editor choose Fixed pricing with "Included units" and "Unit price".
+  - If the editor has no "Included units", choose Graduated pricing with two tiers instead. For Pro: 1 to 250 at $0, then 251 and up at $0.196. For Growth the first tier ends at 1,000, for Business at 3,000. Pay as you go has one tier, 1 and up at $0.225. Never choose Volume pricing: it would charge for the included credits too.
+- Development stores: tick "Free for partners and developers", so a Shopify reviewer or another Partner can try a paid plan without paying.
+
+If the editor does not accept three decimals (such as $0.196), do not round up without telling merchants: pick the price you want ($0.19 or $0.20), and tell the developer. Mirrorine shows merchants the price it reads from Shopify.
+
+If the editor makes a plan's handle itself from the name and does not let you type it, write down the four handles and give them to the developer. They are in one place in the code (`PLAN_HANDLES` in `saas/src/lib/shopify-billing.js` of the main repository).
+
+### Describe the plans
+
+On the listing page, under Pricing content, give each plan its Display name and Top features, for example:
+
+- Pay as you go: "50 free credits to start", "Pay only for the credits you use", "Image and video try-on", "1 store".
+- Pro, Growth, Business: "250 credits a month included" (1,000, 3,000), "Extra credits at $0.196" ($0.169, $0.15), "Image and video try-on". For Business also "Can remove the Mirrorine mark". Do not list team seats or extra stores: a merchant can't use those from inside Shopify.
+
+Also:
+
+- Event handle display names: give `tryon_credits` the name `Try-on credits`. Without it the listing does not show the usage price.
+- Say what a credit is in the pricing details: "An image try-on uses 1 credit, a video uses 5. Failed try-ons are free. New stores get 50 free credits, with no time limit." Shopify requires complete pricing in the listing (requirement 4.2).
+- Do not put prices anywhere else in the listing or in its images.
+
+### Give Mirrorine access to the subscriptions
+
+1. In the Dev Dashboard, open Organization settings, Users, Security. Under Partner API clients, press Add Partner API client. Name it `Mirrorine billing`, tick only "Manage apps", and copy the access token (Shopify shows it once).
+2. Your Partner ID is the number in the address of the Partner Dashboard: `https://partners.shopify.com/<number>/...`.
+3. The app's ID is the number after `/apps/` in the address when you open the app in the Partner Dashboard. It is not the Client ID.
+4. The Worker needs these. Add them in GitHub, in the main Mirrorine repository, under Settings, Secrets and variables, Actions: the first as a repository secret, the others as repository variables. Then run the "Deploy SaaS" workflow again, which copies them to the Worker.
+
+| Name | Value |
+| --- | --- |
+| `SHOPIFY_PARTNER_TOKEN` (secret) | the access token from step 1 |
+| `SHOPIFY_PARTNER_ID` | your Partner ID |
+| `SHOPIFY_APP_ID` | the app's ID |
+| `SHOPIFY_APP_HANDLE` | only if the app's handle is not `mirrorine-try-on` |
+
+   If you would rather set one by hand: `npx wrangler secret put SHOPIFY_PARTNER_TOKEN -c saas/wrangler.jsonc` in the main repository.
+
+Until they are set, the Billing page in Shopify says that plans can't be chosen yet. Nothing else breaks. Usage is sent with the Client ID and secret from step 2, so that needs no new key.
+
+### Test billing on a development store, without charges
+
+Use a development store of the same Partner organization as the app. Every plan is free there (Shopify makes the subscription with prices of $0), so no card is charged. The plans must be saved first.
+
+1. Install the app. Billing shows "Free trial" with 50 credits.
+2. Make a try-on. No usage event is sent during the free credits: in the Dev Dashboard, open the app, then Logs, and look for "App billing event".
+3. In Billing, press "Choose a plan in Shopify". Shopify's plan page opens. Leave it without choosing: nothing changes in Mirrorine.
+4. Choose Pro and approve. Shopify brings you back to Billing, which shows Pro with 250 credits within a few seconds. What was left of the 50 free credits is still there.
+5. Make a try-on. Within a minute the Logs show an App billing event with the value 1 and no error. In the Mirrorine admin, the merchant's page shows "Credits reported" and "Counted by Shopify". They must match after a while.
+6. Cancel a try-on, or let one fail: no event.
+7. Change to Growth, then to Pay as you go. On a development store changes are free, so they may apply at once. On a real store an upgrade applies at once and a downgrade at the end of the billing cycle.
+8. Set the monthly limit to 0 on Pay as you go once the free credits are used: the button disappears from the store. Raise it: the button comes back.
+9. Uninstall the app and install it again: the plan is set to end, Billing says so, and choosing the plan again keeps it.
+
+Two things can't be tried on a development store: a frozen store (one that did not pay Shopify), and real money. The automatic tests cover the first with a fake Shopify.
+
+### Afterwards
+
+- Usage that Shopify refuses shows in the Mirrorine admin, on the Overview page and on the merchant's page, under "Usage Shopify has not taken". It is not charged to the merchant.
+- Shopify checks events once more after it has taken them. Those refusals only show in the Logs in the Dev Dashboard, so look there if "Counted by Shopify" stays lower than "Credits reported".
+- Merchants see their charges in Shopify, under Settings, Billing.
+
+## 10. App Store review
 
 When the tests pass, create the listing and submit it for review from the app's Distribution page. Read Shopify's [App Store requirements](https://shopify.dev/docs/apps/launch/shopify-app-store/app-store-requirements) once before you do; they change. You need:
 
-- Billing through Shopify. This is not built yet (see below), and the App Store does not accept an app that charges in another way. Do not submit before it is.
+- Billing through Shopify, set up and tested as in step 9. The App Store does not accept an app that charges in another way.
+- Use a new store for the review, not one connected to a Mirrorine account that already pays with a card on the website. Such an account keeps paying there, and the reviewer would see that.
 - The IP allowlist from step 8.
 - Network access: `[network_access]` in `shopify.app.toml`. Already filled in.
 - Privacy policy URL: a public page that says what Mirrorine stores (shopper photos, kept for the retention the store picks, deleted on request) and how to ask for deletion.
 - The mandatory privacy webhooks (`customers/data_request`, `customers/redact`, `shop/redact`). They are already in `shopify.app.toml` and handled by the Worker. Shopify sends test calls; they must answer 200, and 401 when the signature is wrong.
 - App listing: name, icon, short description, screenshots, support email, pricing. No prices, statistics or reviews in the images, and no Shopify logo in the icon or screenshots.
 - Say in the listing that the Online Store sales channel is required.
-- A screencast that shows installing the app, turning on the button in the theme editor, and a try-on.
+- A screencast that shows installing the app, turning on the button in the theme editor, a try-on, and choosing and changing a plan.
 - Test instructions for the reviewer: a development store with a product with try-on on. No Mirrorine login is needed, the app opens inside Shopify admin.
 - An emergency developer contact in the Partner account settings.
 - Scopes: only `read_products`. Say it is used to show the button on products and to know their photos, colours and sizes.
@@ -152,7 +250,7 @@ After the app is published, set `SHOPIFY_LISTING_URL` on the Mirrorine Worker to
 
 ## What is not built yet
 
-- Billing through Shopify. Inside Shopify, the Billing page shows the plan and the credits left, and says they cannot be bought there yet. New stores get the free credits.
+- Moving an account that already pays on the Mirrorine website to billing through Shopify when it connects a Shopify store. It keeps paying on the website.
 - Shopify's own app menu: the menu is Mirrorine's own, inside the page.
 - More than one store in one view inside Shopify: each store's admin shows that store only.
 - "Add to cart" for another item chosen inside the try-on ("Try other items"): the product page only knows its own product's variants, so nothing is added. The shopper adds it from that product's page.

@@ -38,6 +38,11 @@ api_version = "2026-10"
   topics = [ "app/uninstalled" ]
   uri = "https://APP_HOST/v1/shopify/webhooks"
 
+  # A merchant chose, changed or cancelled a plan. Only a signal: the server then asks the Partner API.
+  [[webhooks.subscriptions]]
+  topics = [ "app_subscriptions/update" ]
+  uri = "https://APP_HOST/v1/shopify/webhooks"
+
   # Mandatory privacy (compliance) webhooks, required for the App Store.
   [[webhooks.subscriptions]]
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
